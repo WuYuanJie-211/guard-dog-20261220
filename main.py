@@ -185,18 +185,63 @@ def rounded_rect(x0, y0, x1, y1, r, c, o=6):
         fill_ellipse(cx, cy, r, r, c)
 
 
-def cookie(cx, cy, r):
+def cookie(cx, cy, r, seed=1):
     ocircle(cx, cy, r, COOKIE, 5)
-    for dx, dy in ((-0.4, -0.3), (0.35, -0.15), (-0.1, 0.35), (0.3, 0.4), (-0.45, 0.25)):
-        fill_ellipse(cx + dx * r, cy + dy * r, r * 0.16, r * 0.16, CHIP)
+    # deterministic per-cookie chip scatter (LCG on the seed, no runtime RNG)
+    s = (seed * 2654435761 + 97) & 0xFFFFFFFF
+
+    def nxt():
+        nonlocal s
+        s = (s * 1664525 + 1013904223) & 0xFFFFFFFF
+        return s / 4294967296.0
+
+    n = 5 + int(nxt() * 3)
+    for _ in range(n):
+        ang = nxt() * 2 * math.pi
+        dist = (0.12 + 0.48 * nxt()) * r
+        cr = r * (0.10 + 0.09 * nxt())
+        fill_ellipse(cx + dist * math.cos(ang), cy + dist * math.sin(ang),
+                     cr, cr * (0.8 + 0.35 * nxt()), CHIP)
 
 
 def draw():
     # room
     fill_rect(0, 0, W, 901, WALL)
     fill_rect(0, 901, W, W, FLOOR)
-    for tx in (640, 790, 940):
-        fill_rect(tx, 400, tx + 140, 520, TILE)
+    # backsplash tile band, raised to y=300, low contrast; raccoon head
+    # (x<=604) stays against clean wall, so the band starts at x=610
+    fill_rect(610, 300, W, 570, TILE)
+    for gx in (780, 950):
+        fill_rect(gx - 4, 300, gx + 4, 570, WALL)
+    fill_rect(610, 431, W, 439, WALL)
+    # window upper left: cream frame, pale-blue glass, cross mullion, swag
+    fill_rect(89, 64, 391, 366, OUT)
+    fill_rect(95, 70, 385, 360, MUZZLE)
+    fill_rect(119, 94, 361, 336, GLASS)
+    fill_rect(233, 94, 247, 336, MUZZLE)
+    fill_rect(119, 208, 361, 222, MUZZLE)
+    swag = [(119, 94), (361, 94)]
+    swag += [(361 - 242 * i / 16, 106 + 46 * math.sin(math.pi * i / 16))
+             for i in range(17)]
+    fill_poly(swag, MUZZLE)
+    polyline(swag[2:], 10, OUT)
+    fold = [(361 - 242 * i / 16, 122 + 40 * math.sin(math.pi * i / 16))
+            for i in range(17)]
+    polyline(fold, 7, OUT)
+    fill_rect(74, 354, 406, 386, OUT)
+    fill_rect(80, 360, 400, 380, COUNTER)
+    # wall clock upper right: wood rim, cream face, 10:10, tick dots only
+    ocircle(825, 170, 70, COUNTER, 6)
+    fill_ellipse(825, 170, 56, 56, MUZZLE)
+    for k in range(12):
+        ta = k * math.pi / 6
+        fill_ellipse(825 + 44 * math.cos(ta), 170 + 44 * math.sin(ta),
+                     5, 5, MASK)
+    thick_line(825, 170, 825 + 30 * math.cos(3.75), 170 + 30 * math.sin(3.75),
+               10, OUT)
+    thick_line(825, 170, 825 + 42 * math.cos(-0.52), 170 + 42 * math.sin(-0.52),
+               8, OUT)
+    fill_ellipse(825, 170, 6, 6, OUT)
     # cabinet + counter
     fill_rect(655, 620, W, 901, CABINET)
     fill_rect(685, 655, 825, 865, CAB_DARK)
@@ -212,10 +257,11 @@ def draw():
     blend_ellipse(470, 885, 270, 26, (120, 85, 50), 0.35)
     blend_ellipse(795, 600, 95, 12, (90, 60, 35), 0.30)
 
-    # dog tail curling up beside the jar, wag arcs against the wall
-    opolyline([(675, 705), (718, 615), (730, 535), (702, 478)], 36, DOG, 6)
-    polyline(arc_pts(652, 432, 24, 38, -0.5, 1.1), 9, OUT)
-    polyline(arc_pts(626, 454, 20, 32, -0.5, 1.1), 9, OUT)
+    # dog tail raised in front of the cabinet, wag arcs hugging its tip
+    opolyline([(706, 786), (726, 758), (748, 712), (761, 678), (765, 662)],
+              44, DOG, 6)
+    polyline(arc_pts(768, 682, 44, 54, -0.62, 0.62), 12, OUT)
+    polyline(arc_pts(768, 682, 66, 76, -0.55, 0.55), 12, OUT)
 
     # dog body prone: smooth blob, back dips under raccoon weight
     body = []
@@ -237,19 +283,25 @@ def draw():
     polyline(arc_pts(238, 862, 7, 10, 0.2 * math.pi, 0.8 * math.pi), 6, OUT)
     polyline(arc_pts(264, 862, 7, 10, 0.2 * math.pi, 0.8 * math.pi), 6, OUT)
 
-    # raccoon tail: bushy, ringed, curling out against the cabinet
-    tail = [(585, 615), (660, 640), (695, 702), (685, 782), (642, 814), (602, 802)]
-    opolyline(tail, 52, RAC, 5)
-    polyline([(668, 662), (686, 694)], 50, RING)
-    polyline([(690, 732), (680, 768)], 50, RING)
-    polyline([(650, 788), (622, 800)], 50, RING)
-    polyline([(668, 662), (686, 694)], 50, RING)
+    # raccoon tail: ringed, sweeping down-left across the dog's gold flank
+    oline(492, 620, 462, 668, 48, RAC, 6)
+    oline(462, 668, 438, 712, 42, RAC, 6)
+    oline(438, 712, 424, 752, 34, RAC, 6)
+    oline(424, 752, 416, 786, 26, RAC, 6)
+    tip = [(407, 780), (425, 780), (416, 801)]
+    fill_poly(tip, RAC)
+    polyline(tip + [tip[0]], 10, OUT)
+    fill_poly(tip, RAC)
+    thick_line(456, 644, 486, 662, 11, MASK)
+    thick_line(434, 690, 458, 704, 11, MASK)
+    thick_line(420, 732, 438, 738, 11, MASK)
+    thick_line(413, 764, 427, 768, 11, MASK)
 
     # cookie jar: glass body, cookies visible inside
     rounded_rect(745, 415, 890, 594, 30, GLASS, 6)
-    cookie(800, 525, 33)
-    cookie(850, 548, 28)
-    cookie(822, 478, 27)
+    cookie(800, 525, 33, seed=11)
+    cookie(850, 548, 28, seed=23)
+    cookie(822, 478, 27, seed=37)
     blend_ellipse(817, 505, 72, 89, GLASS, 0.28)
     polyline([(745, 445), (745, 564)], 11, OUT)
     polyline([(890, 445), (890, 564)], 11, OUT)
@@ -263,11 +315,11 @@ def draw():
     oellipse(525, 600, 34, 52, RMUZ, 0)
     oellipse(495, 652, 20, 11, MASK, 4)
     oellipse(558, 652, 20, 11, MASK, 4)
-    # arm reaching into jar, with an elbow bend
-    opolyline([(565, 522), (642, 502), (722, 455), (762, 447)], 24, RAC, 5)
-    ocircle(768, 450, 17, MASK, 4)
+    # arm reaching into jar: two segments with a dropped elbow bend
+    opolyline([(565, 522), (638, 530), (718, 472), (760, 458)], 24, RAC, 5)
+    ocircle(768, 460, 17, MASK, 4)
     # arm hugging cookie to chest
-    cookie(502, 572, 32)
+    cookie(502, 572, 32, seed=41)
     oline(488, 542, 500, 578, 20, RAC, 5)
     ocircle(504, 586, 13, MASK, 4)
     # raccoon head with rounded ears
@@ -276,30 +328,44 @@ def draw():
     fill_ellipse(482, 342, 10, 13, RMUZ)
     fill_ellipse(582, 342, 10, 13, RMUZ)
     ocircle(532, 400, 72, RAC, 6)
-    fill_ellipse(532, 395, 62, 27, MASK)
-    fill_ellipse(503, 362, 11, 7, WHITE)
-    fill_ellipse(561, 362, 11, 7, WHITE)
-    polyline(arc_pts(508, 398, 15, 11, 0.15 * math.pi, 0.85 * math.pi), 8, WHITE)
-    polyline(arc_pts(556, 398, 15, 11, 0.15 * math.pi, 0.85 * math.pi), 8, WHITE)
+    fill_ellipse(532, 395, 64, 30, MASK)
+    fill_ellipse(503, 362, 11, 7, RMUZ)
+    thick_line(550, 357, 573, 349, 11, RMUZ)
+    for ecx, sgn in ((508, 1), (556, -1)):
+        eye = []
+        for i in range(17):
+            t = i / 16
+            exx = ecx - 22 + 44 * t
+            eyy = 398 + 11 * math.sin(math.pi * t)
+            if sgn > 0:
+                eyy -= 4 * max(0.0, 1 - 2 * t)
+            else:
+                eyy -= 4 * max(0.0, 2 * t - 1)
+            eye.append((exx, eyy))
+        polyline(eye, 12, RMUZ)
     oellipse(532, 438, 37, 25, RMUZ, 0)
     fill_ellipse(532, 426, 10, 7, MASK)
-    polyline(arc_pts(540, 440, 18, 12, 0.1 * math.pi, 0.75 * math.pi), 7, OUT)
-    fill_ellipse(562, 452, 5, 5, CHIP)
+    smirk = []
+    for i in range(13):
+        t = i / 12
+        smirk.append((522 + 36 * t, 444 + 9 * math.sin(math.pi * t) - 7 * t * t))
+    polyline(smirk, 6, OUT)
+    fill_ellipse(560, 438, 6, 6, CHIP)
 
     # jar lid: domed, tilted with the raccoon side lifted
     lid = []
     for (lx, ly) in arc_pts(817, 432, 82, 40, math.pi, 2 * math.pi, 20):
-        lid.append((lx, ly - (817 - lx) * 0.16))
-    lid += [(899, 445), (735, 419)]
+        lid.append((lx, ly - (817 - lx) * 0.27))
+    lid += [(899, 445), (735, 408)]
     fill_poly(lid, RED)
     polyline(lid + [lid[0]], 11, OUT)
     fill_poly(lid, RED)
     oellipse(825, 384, 14, 10, RED, 5)
 
     # loose + mid-air cookies, donut accent
-    cookie(650, 570, 22)
-    cookie(665, 530, 16)
-    cookie(705, 500, 13)
+    cookie(650, 570, 22, seed=53)
+    cookie(665, 530, 16, seed=67)
+    cookie(705, 500, 13, seed=71)
     ocircle(935, 558, 37, DOUGH, 6)
     fill_ellipse(935, 550, 33, 26, PINK)
     ocircle(935, 556, 13, WALL, 4)
@@ -328,8 +394,8 @@ def draw():
     # eyes looking up-right + raised brows
     for ex, ey in ((178, 596), (248, 590)):
         oellipse(ex, ey, 23, 27, WHITE, 6)
-        fill_ellipse(ex + 9, ey - 9, 11, 11, MASK)
-        fill_ellipse(ex + 13, ey - 13, 4, 4, WHITE)
+        fill_ellipse(ex + 7, ey - 8, 16, 16, MASK)
+        fill_ellipse(ex + 12, ey - 13, 4, 4, WHITE)
     polyline(arc_pts(178, 556, 26, 12, 1.15 * math.pi, 1.85 * math.pi), 10, OUT)
     polyline(arc_pts(248, 550, 26, 12, 1.15 * math.pi, 1.85 * math.pi), 10, OUT)
 
