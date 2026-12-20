@@ -260,7 +260,7 @@ def draw():
     # dog tail raised in front of the cabinet, wag arcs hugging its tip
     opolyline([(706, 786), (726, 758), (748, 712), (761, 678), (765, 662)],
               44, DOG, 6)
-    polyline(arc_pts(768, 682, 44, 54, -0.62, 0.62), 12, OUT)
+    polyline(arc_pts(766, 682, 31, 44, -0.62, 0.62), 12, OUT)
     polyline(arc_pts(768, 682, 66, 76, -0.55, 0.55), 12, OUT)
 
     # dog body prone: smooth blob, back dips under raccoon weight
@@ -283,19 +283,82 @@ def draw():
     polyline(arc_pts(238, 862, 7, 10, 0.2 * math.pi, 0.8 * math.pi), 6, OUT)
     polyline(arc_pts(264, 862, 7, 10, 0.2 * math.pi, 0.8 * math.pi), 6, OUT)
 
-    # raccoon tail: ringed, sweeping down-left across the dog's gold flank
-    oline(492, 620, 462, 668, 48, RAC, 6)
-    oline(462, 668, 438, 712, 42, RAC, 6)
-    oline(438, 712, 424, 752, 34, RAC, 6)
-    oline(424, 752, 416, 786, 26, RAC, 6)
-    tip = [(407, 780), (425, 780), (416, 801)]
-    fill_poly(tip, RAC)
-    polyline(tip + [tip[0]], 10, OUT)
-    fill_poly(tip, RAC)
-    thick_line(456, 644, 486, 662, 11, MASK)
-    thick_line(434, 690, 458, 704, 11, MASK)
-    thick_line(420, 732, 438, 738, 11, MASK)
-    thick_line(413, 764, 427, 768, 11, MASK)
+    # raccoon tail: ONE continuous plump silhouette with a rounded tip,
+    # sweeping down-left across the dog's gold flank; the dark rings are
+    # bands clipped inside the single outline, never separate segments
+    tail_c = [(508, 612), (482, 652), (458, 694), (438, 734),
+              (420, 768), (408, 788)]
+
+    def _catmull(pts, nseg=12):
+        ext = [pts[0]] + pts + [pts[-1]]
+        out = []
+        for i in range(len(ext) - 3):
+            p0, p1, p2, p3 = ext[i], ext[i + 1], ext[i + 2], ext[i + 3]
+            for j in range(nseg):
+                t = j / nseg
+                t2 = t * t
+                t3 = t2 * t
+                x = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t
+                           + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2
+                           + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3)
+                y = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t
+                           + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2
+                           + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)
+                out.append((x, y))
+        out.append(pts[-1])
+        return out
+
+    tc = _catmull(tail_c)
+    tn = len(tc)
+
+    def _tail_side(i, expand):
+        x, y = tc[i]
+        t = i / (tn - 1)
+        hw = 24 - 10 * t + expand
+        xa, ya = tc[max(0, i - 1)]
+        xb, yb = tc[min(tn - 1, i + 1)]
+        dx, dy = xb - xa, yb - ya
+        ln = math.hypot(dx, dy) or 1
+        nx, ny = -dy / ln, dx / ln
+        return (x + nx * hw, y + ny * hw), (x - nx * hw, y - ny * hw)
+
+    def _tail_poly(expand):
+        left = []
+        right = []
+        for i in range(tn):
+            lpt, rpt = _tail_side(i, expand)
+            left.append(lpt)
+            right.append(rpt)
+        ex, ey = tc[-1]
+        xa, ya = tc[-3]
+        dx, dy = ex - xa, ey - ya
+        ln = math.hypot(dx, dy) or 1
+        ux, uy = dx / ln, dy / ln
+        nx, ny = -uy, ux
+        hw = 14 + expand
+        tip = []
+        for k in range(9):
+            a = math.pi * k / 8
+            tip.append((ex + hw * (math.cos(a) * nx + math.sin(a) * ux),
+                        ey + hw * (math.cos(a) * ny + math.sin(a) * uy)))
+        return left + tip + right[::-1]
+
+    fill_poly(_tail_poly(6), OUT)
+    fill_poly(_tail_poly(0), RAC)
+
+    def _tail_band(t0, t1):
+        i0 = int(t0 * (tn - 1))
+        i1 = int(t1 * (tn - 1))
+        left = []
+        right = []
+        for i in range(i0, i1 + 1):
+            lpt, rpt = _tail_side(i, 0)
+            left.append(lpt)
+            right.append(rpt)
+        fill_poly(left + right[::-1], MASK)
+
+    for band in ((0.30, 0.40), (0.50, 0.60), (0.68, 0.78), (0.85, 0.94)):
+        _tail_band(*band)
 
     # cookie jar: glass body, cookies visible inside
     rounded_rect(745, 415, 890, 594, 30, GLASS, 6)
@@ -370,7 +433,10 @@ def draw():
     fill_ellipse(935, 550, 33, 26, PINK)
     ocircle(935, 556, 13, WALL, 4)
 
-    # dog head lifted, tilted up-right toward raccoon
+    # dog head lifted, tilted up-right toward raccoon; far ear peeks
+    # from behind the head's upper-right side (drawn first, head over it)
+    oellipse(330, 542, 21, 40, EAR, 6)
+    fill_ellipse(338, 550, 9, 22, (240, 190, 110))
     ocircle(205, 622, 133, DOG, 7)
     oellipse(112, 552, 40, 74, EAR, 6)
     fill_ellipse(112, 562, 20, 48, (240, 190, 110))
